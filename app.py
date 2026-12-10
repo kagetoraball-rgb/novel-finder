@@ -256,10 +256,23 @@ def work_page(work_id: int) -> bytes:
             trs = []
             for name, score, na, sub in core:
                 sub = as_json(sub)
-                ev = sub.get("evidence") or ""
                 val = "該当なし" if na else fmt(score, 1)
-                trs.append(f"<tr><td>{esc(name)}</td><td>{val}</td>"
-                           f"<td class='ev'>{esc(ev)}</td></tr>")
+                trs.append(f"<tr><td><b>{esc(name)}</b></td><td>{val}</td>"
+                           f"<td class='ev'></td></tr>")
+                if sub and all(isinstance(v, dict) for v in sub.values()):
+                    for sname, sv in sub.items():
+                        cnt = ""
+                        if sv.get("checked") is not None:
+                            cnt = (f"（{esc(sv.get('passed'))}/"
+                                   f"{esc(sv.get('checked'))}件）")
+                        trs.append(
+                            f"<tr><td style='padding-left:22px'>{esc(sname)}"
+                            f"{cnt}</td><td>{fmt(sv.get('score'), 1)}</td>"
+                            f"<td class='ev'>{esc(sv.get('evidence') or '')}"
+                            f"</td></tr>")
+                elif sub.get("evidence"):
+                    trs.append(f"<tr><td></td><td></td>"
+                               f"<td class='ev'>{esc(sub['evidence'])}</td></tr>")
             parts.append("<h4>核の項目</h4><table>"
                          "<tr><th>項目</th><th>点</th><th>根拠</th></tr>"
                          + "".join(trs) + "</table>")
@@ -270,12 +283,22 @@ def work_page(work_id: int) -> bytes:
             trs = []
             for kind, name, share, ex, sub in elems:
                 sub = as_json(sub)
-                ev = sub.get("evidence") or ""
                 kind_jp = "快感要素" if kind == "pleasure" else "内容要素"
                 ex_s = fmt(ex, 1) if kind == "pleasure" else "—"
-                trs.append(f"<tr><td>{kind_jp}</td><td>{esc(name)}</td>"
+                trs.append(f"<tr><td>{kind_jp}</td><td><b>{esc(name)}</b></td>"
                            f"<td>{fmt(share, 0)}%</td><td>{ex_s}</td>"
-                           f"<td class='ev'>{esc(ev)}</td></tr>")
+                           f"<td class='ev'></td></tr>")
+                if sub and all(isinstance(v, dict) for v in sub.values()):
+                    for sname, sv in sub.items():
+                        trs.append(
+                            f"<tr><td></td>"
+                            f"<td style='padding-left:22px'>{esc(sname)}</td>"
+                            f"<td></td><td>{fmt(sv.get('score'), 1)}</td>"
+                            f"<td class='ev'>{esc(sv.get('evidence') or '')}"
+                            f"</td></tr>")
+                elif sub.get("evidence"):
+                    trs.append(f"<tr><td></td><td></td><td></td><td></td>"
+                               f"<td class='ev'>{esc(sub['evidence'])}</td></tr>")
             parts.append("<h4>要素分解</h4><table>"
                          "<tr><th>種別</th><th>要素</th><th>割合</th>"
                          "<th>出来</th><th>根拠</th></tr>"
