@@ -157,6 +157,13 @@ button { background: #1a5fb4; color: #fff; border: 0; border-radius: 6px;
          padding: 1px 7px; font-size: 12px; margin-right: 4px; }
 .ev { color: #555; font-size: 13px; }
 a { color: #1a5fb4; }
+.rateform { display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+            margin-top: 10px; border-top: 1px solid #eee; padding-top: 10px; }
+.rateform input[type=number] { width: 76px; margin: 0; }
+.rateform select { width: auto; margin: 0; }
+.rateform label { font-size: 14px; color: #444; }
+.rateform button { padding: 7px 14px; font-size: 14px; }
+.backlink { display: inline-block; margin: 2px 0 6px; font-size: 15px; }
 """
 
 
@@ -183,7 +190,8 @@ def index_page() -> bytes:
     rows = q("""
         select w.id, w.title, w.author, w.site_id, w.is_candidate,
                p.absolute_mean, p.personal_score, r.score,
-               a.analysis_no, a.status, w.episodes_total
+               a.analysis_no, a.status, w.episodes_total,
+               r.use_for, r.is_anchor
         from works w
         left join lateral (
           select absolute_mean, personal_score from predictions
@@ -197,7 +205,7 @@ def index_page() -> bytes:
         order by p.absolute_mean desc nulls last, w.id""")
     cards = []
     for (wid, title, author, site, is_cand, abs_mean, personal, my_score,
-         ano, astatus, eps_total) in rows:
+         ano, astatus, eps_total, my_use, my_anchor) in rows:
         badges = []
         if is_cand:
             badges.append('<span class="badge">候補</span>')
@@ -209,12 +217,29 @@ def index_page() -> bytes:
             badges.append('<span class="badge">未分析</span>')
         mine = (f'自分の評価：{fmt(my_score, 1)}' if my_score is not None
                 else '自分の評価：まだ')
+        cur = fmt(my_score, 1) if my_score is not None else ""
+        sel_l = " selected" if (my_use or "learn") == "learn" else ""
+        sel_v = " selected" if my_use == "validate" else ""
+        chk = " checked" if my_anchor else ""
         cards.append(f"""
 <div class="card"><h3><a href="/work?id={wid}">{esc(title)}</a></h3>
 <div class="meta">{esc(author or '')} / 全{esc(eps_total or '?')}話</div>
 <div>{''.join(badges)}</div>
 <div>絶対評価 <span class="score">{fmt(abs_mean)}</span>
- / 個人予測 {fmt(personal)} / {mine}</div></div>""")
+ / 個人予測 {fmt(personal)} / {mine}</div>
+<form class="rateform" method="post" action="/rate">
+<input type="hidden" name="work_id" value="{wid}">
+<input type="hidden" name="next" value="/">
+<label>点数 <input type="number" name="score" step="0.5" min="0" max="10"
+ value="{esc(cur)}" required></label>
+<label>使い道 <select name="use_for">
+<option value="learn"{sel_l}>学習に使う</option>
+<option value="validate"{sel_v}>検証用</option>
+</select></label>
+<label><input type="checkbox" name="is_anchor" value="1"{chk}
+ style="width:auto"> 基準作品</label>
+<button type="submit">評価を保存</button>
+</form></div>""")
     body = f"<p class='meta'>全{len(rows)}件（絶対評価の高い順）</p>" + "".join(cards)
     return page("候補一覧", body)
 
@@ -225,7 +250,8 @@ def work_page(work_id: int) -> bytes:
     if not w:
         return page("見つかりません", "<div class='card'>作品がありません</div>")
     (_, title, author, site, url, synopsis, eps_total, _is_cand) = w
-    parts = [f"<div class='card'><h3>{esc(title)}</h3>"
+    parts = ["<a class='backlink' href='/'>← 一覧へ戻る</a>",
+             f"<div class='card'><h3>{esc(title)}</h3>"
              f"<div class='meta'>{esc(author or '')} / "
              f"{esc(SITE_NAMES.get(site, site))} / 全{esc(eps_total or '?')}話</div>"
              f"<p><a href='{esc(url)}' target='_blank' rel='noopener'>作品ページを開く</a></p>"]
@@ -349,6 +375,7 @@ def work_page(work_id: int) -> bytes:
  基準作品（アタリ）として使う</label>
 <label>メモ<input type="text" name="note" value="{esc(cur_note)}"></label>
 <button type="submit">評価を保存</button></form></div>""")
+    parts.append("<a class='backlink' href='/'>← 一覧へ戻る</a>")
     return page(title, "".join(parts))
 
 
@@ -426,11 +453,14 @@ class Handler(BaseHTTPRequestHandler):
                   " is_anchor, note) values ('owner', %s, %s, %s, %s, %s)"
                   " on conflict (user_key, work_id) do update set"
                   " score = excluded.score, use_for = excluded.use_for,"
-                  " is_anchor = excluded.is_anchor, note = excluded.note,"
+                  " is_anchor = excluded.is_anchor,"
+                  " note = coalesce(excluded.note, ratings.note),"
                   " rated_at = now()",
                   (work_id, score, use_for, is_anchor, note))
-                return self._send(302, b"",
-                                  headers={"Location": f"/work?id={work_id}"})
+                nxt = form.get("next") or ""
+                if not (nxt.startswith("/") and not nxt.startswith("//")):
+                    nxt = f"/work?id={work_id}"
+                return self._send(302, b"", headers={"Location": nxt})
             except Exception as e:
                 return self._send(400, page("エラー",
                                             f"<div class='card'>{esc(e)}</div>"))
