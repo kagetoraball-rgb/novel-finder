@@ -272,10 +272,24 @@ def work_page(work_id: int) -> bytes:
                      f"状態 {esc(status)}</div>")
         if error:
             parts.append(f"<p class='ev'>エラー：{esc(error)}</p>")
-        if legacy.get("summary"):
-            parts.append(f"<p><b>要約</b><br>{esc(legacy['summary'])}</p>")
-        if legacy.get("appeal"):
-            parts.append(f"<p><b>魅力</b><br>{esc(legacy['appeal'])}</p>")
+        # 移行した旧分析は legacy.analysis の中に入っている
+        la = legacy.get("analysis")
+        la = la if isinstance(la, dict) else {}
+        summary = legacy.get("summary") or la.get("summary")
+        appeal = legacy.get("appeal") or la.get("appeal")
+        if summary:
+            parts.append(f"<p><b>要約</b><br>{esc(summary)}</p>")
+        if appeal:
+            parts.append(f"<p><b>魅力</b><br>{esc(appeal)}</p>")
+        devices = la.get("devices") or legacy.get("devices")
+        if devices:
+            items = "".join(f"<li>{esc(d)}</li>" for d in devices)
+            parts.append(f"<p><b>仕掛け</b></p><ul>{items}</ul>")
+        style = la.get("style") or legacy.get("style")
+        if isinstance(style, dict) and style:
+            rows = "".join(f"<tr><td>{esc(k)}</td><td>{esc(v)}</td></tr>"
+                           for k, v in style.items())
+            parts.append("<h4>文体</h4><table>" + rows + "</table>")
         core = q("select item_name, score, not_applicable, sub_scores"
                  " from core_scores where analysis_id = %s order by id", (aid,))
         if core:
