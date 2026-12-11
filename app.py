@@ -194,11 +194,8 @@ def index_page() -> bytes:
                r.use_for, r.is_anchor
         from works w
         left join lateral (
-          select p2.absolute_mean, p2.personal_score from predictions p2
-          join analyses a2 on a2.id = p2.analysis_id
-          where p2.work_id = w.id
-            and a2.legacy->>'_source' like 'pipeline-v7%'
-          order by p2.computed_at desc, p2.id desc limit 1
+          select absolute_mean, personal_score from predictions
+          where work_id = w.id order by computed_at desc, id desc limit 1
         ) p on true
         left join ratings r on r.work_id = w.id and r.user_key = 'owner'
         left join lateral (
